@@ -1,0 +1,25 @@
+# Vivado project (สร้างใหม่ได้จาก scripts/create_project.tcl)
+vivado/
+*.jou
+*.log
+*.str
+.Xil/
+*.cache/
+*.hw/
+*.runs/
+*.sim/
+*.ip_user_files/
+
+# simulation output
+build/
+*.vcd
+*.vvp
+*.wdb
+
+# bitstream: เก็บไว้ใน bitstreams/ เท่านั้น (ดู README)
+*.bit
+!bitstreams/*.bit
+
+# OS
+.DS_Store
+Thumbs.db
