@@ -118,7 +118,7 @@ def main(sleep):
         card(187,126,266,34,'pinkbg','rose',False)
         text(202,135,'CRITICAL','red',1);num(303,131,'countdown_sec',2,'red',2);text(341,135,'SEC','red',1)
     # Four care actions on the gameplay screen; pet color is selected in SETUP.
-    for i,(label,icon,c) in enumerate([('FEED','F','butter'),('PLAY','P','blue'),('MEDICINE','+','mint'),('SLEEP','Z','lav')]):
+    for i,(label,icon,c) in enumerate([('FEED','F','butter'),('PLAY','P','blue'),('MEDICINE','+','mint'),('LIGHT','Z','lav')]):
         # Four 120px cards plus 3px gaps: x=76 centers the 489px group on 640px.
         x=76+i*123;card(x,377,120,68,fill,border,not sleep)
         with when(f'menu_sel == {i}'):

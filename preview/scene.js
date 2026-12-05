@@ -386,7 +386,7 @@ function drawScene(ctx, s) {
         }
         rect(493, 386, 24, 23, 'CAF');
         text(497, 390, 2, "Z", '533');
-        text(465, 418, 2, "SLEEP", '533');
+        text(465, 418, 2, "LIGHT", '533');
         text(20, 459, 1, "LEFT / RIGHT: MENU", '533');
         text(240, 459, 1, "BTNC: SELECT", '533');
         text(450, 459, 1, "HOLD BTNU: FAST", '533');
@@ -581,7 +581,7 @@ function drawScene(ctx, s) {
         }
         rect(493, 386, 24, 23, 'CAF');
         text(497, 390, 2, "Z", '533');
-        text(465, 418, 2, "SLEEP", 'FFF');
+        text(465, 418, 2, "LIGHT", 'FFF');
         text(20, 459, 1, "LEFT / RIGHT: MENU", 'FFF');
         text(240, 459, 1, "BTNC: SELECT", 'FFF');
         text(450, 459, 1, "HOLD BTNU: FAST", 'FFF');
