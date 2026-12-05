@@ -23,11 +23,14 @@ module tb_frame_dump;
     reg rst = 1'b1;
     always #5 clk = ~clk;
 
-    wire pix_ce, tick_1khz, tick_10hz, tick_1hz, game_tick, blink;
+    wire pix_ce, tick_1khz, tick_10hz, tick_1hz, game_tick, hw_blink;
+    reg override_blink = 0;
+    reg blink_value = 0;
+    wire blink = override_blink ? blink_value : hw_blink;
     clock_tick_gen #(.CLK_HZ(`CLK_HZ)) u_ticks (
         .clk(clk), .rst(rst), .fast_mode(1'b0),
         .pix_ce(pix_ce), .tick_1khz(tick_1khz), .tick_10hz(tick_10hz),
-        .tick_1hz(tick_1hz), .game_tick(game_tick), .blink(blink)
+        .tick_1hz(tick_1hz), .game_tick(game_tick), .blink(hw_blink)
     );
 
     // ---- สถานะเกมที่จะวาด
@@ -72,57 +75,71 @@ module tb_frame_dump;
         .vga_r(vga_r), .vga_g(vga_g), .vga_b(vga_b), .vga_hs(vga_hs), .vga_vs(vga_vs)
     );
 
+    // Capture the actual RGB output at each pix_ce, before counter update.
+    // The three-clock renderer pipeline is settled by then (pixel lasts four clocks).
     integer fd, x, y, v, skip_frames, f;
-
-    task wait_pix;   // รอ 1 พิกเซล (pix_ce 1 ครั้ง)
+    task wait_pix;
         begin
             @(posedge clk);
             while (!pix_ce) @(posedge clk);
         end
     endtask
-
     initial begin
-        if ($value$plusargs("state=%d", v)) game_state      = v;
-        if ($value$plusargs("emo=%d",   v)) emotion         = v;
-        if ($value$plusargs("color=%d", v)) pet_color       = v;
-        if ($value$plusargs("anim=%d",  v)) anim_id         = v;
-        if ($value$plusargs("temp=%d",  v)) temp_level      = v;
-        if ($value$plusargs("menu=%d",  v)) menu_sel        = v;
-        if ($value$plusargs("crit=%d",  v)) critical_active = v;
-        if ($value$plusargs("setup=%d", v)) setup_phase     = v;
-        if (!$value$plusargs("frames=%d", skip_frames)) skip_frames = 0;
+        if ($value$plusargs("state=%d", v)) game_state = v;
+        if ($value$plusargs("setup=%d", v)) setup_phase = v;
+        if ($value$plusargs("hunger=%d", v)) hunger = v;
+        if ($value$plusargs("happiness=%d", v)) happiness = v;
+        if ($value$plusargs("health=%d", v)) health = v;
+        if ($value$plusargs("emo=%d", v)) emotion = v;
+        if ($value$plusargs("menu=%d", v)) menu_sel = v;
+        if ($value$plusargs("color=%d", v)) pet_color = v;
+        if ($value$plusargs("name=%d", v)) name_chars = v;
+        if ($value$plusargs("cursor=%d", v)) name_cursor = v;
+        if ($value$plusargs("anim=%d", v)) anim_id = v;
+        if ($value$plusargs("temp=%d", v)) temp_level = v;
+        if ($value$plusargs("crit=%d", v)) critical_active = v;
+        if ($value$plusargs("countdown=%d", v)) countdown_sec = v;
+        if ($value$plusargs("age=%d", v)) age_days = v;
+        if ($value$plusargs("round=%d", v)) icu_round = v;
+        if ($value$plusargs("nvars=%d", v)) expr_nvars = v;
+        if ($value$plusargs("v0=%d", v)) expr_v0 = v;
+        if ($value$plusargs("v1=%d", v)) expr_v1 = v;
+        if ($value$plusargs("v2=%d", v)) expr_v2 = v;
+        if ($value$plusargs("op1=%d", v)) expr_op1 = v;
+        if ($value$plusargs("op2=%d", v)) expr_op2 = v;
+        if ($value$plusargs("target=%d", v)) expr_target = v;
+        if ($value$plusargs("sw=%d", v)) sw = v;
         dizzy_active = (emotion == `EMO_DIZZY);
-
-        repeat (10) @(posedge clk);
-        rst = 1'b0;
-
-        // ข้ามเฟรมแรกๆ ถ้าต้องการ แล้วรอ vsync เริ่ม (ขอบขาลง)
-        for (f = 0; f <= skip_frames; f = f + 1) begin
-            @(negedge vga_vs);
-        end
-        // จากบรรทัด 490 -> ต้นเฟรมถัดไป = 35 บรรทัด
-        for (x = 0; x < 35 * 800; x = x + 1) wait_pix;
-
+        if ($value$plusargs("dizzy=%d", v)) dizzy_active = v;
+        if ($value$plusargs("blink=%d", v)) begin override_blink = 1; blink_value = v; end
+        if (!$value$plusargs("frames=%d", skip_frames)) skip_frames = 0;
+        if (skip_frames < 0 || skip_frames > 120) $fatal(1,"frames must be 0..120");
+        repeat (10) @(negedge clk);
+        rst = 0;
+        // Start after a complete frame so the state snapshot has settled.
+        for (f=0; f<=skip_frames; f=f+1)
+            for (x=0; x<800*525; x=x+1) wait_pix;
         fd = $fopen("frame.ppm", "w");
-        $fwrite(fd, "P3\n640 480\n255\n");
-        for (y = 0; y < 480; y = y + 1) begin
-            for (x = 0; x < 800; x = x + 1) begin
+        if (fd == 0) $fatal(1,"Cannot create frame.ppm");
+        $fwrite(fd,"P3\n640 480\n255\n");
+        for (y=0; y<525; y=y+1) begin
+            for (x=0; x<800; x=x+1) begin
                 wait_pix;
-                if (x < 640)
-                    $fwrite(fd, "%0d %0d %0d\n", vga_r * 17, vga_g * 17, vga_b * 17);
+                if (dut.hcount !== x[9:0] || dut.vcount !== y[9:0]) $fatal(1,"Capture raster mismatch");
+                if (vga_hs !== (!(x>=656 && x<752))) $fatal(1,"HSYNC misaligned at %0d,%0d",x,y);
+                if (vga_vs !== (!(y>=490 && y<492))) $fatal(1,"VSYNC misaligned at %0d,%0d",x,y);
+                if ((^{vga_r,vga_g,vga_b}) === 1'bx) $fatal(1,"Unknown RGB; check ROM files");
+                if (x<640 && y<480) $fwrite(fd,"%0d %0d %0d\n",vga_r*17,vga_g*17,vga_b*17);
+                else if ({vga_r,vga_g,vga_b} !== 12'h000) $fatal(1,"Nonblack blanking");
             end
         end
         $fclose(fd);
-        $display("saved build/frame.ppm (state=%0d emo=%0d color=%0d)", game_state, emotion, pet_color);
+        $display("PASS tb_frame_dump: 640x480 RGB444; synced and blanked");
         $finish;
     end
-
-    // กันค้าง: ถ้าไม่มี vsync เลยใน 3 เฟรม แสดงว่า vga_sync ยังไม่ทำงาน
     initial begin
-        #(10 * 4 * 800 * 525 * 3 + 1000);
-        $display("TIMEOUT: ไม่เจอ vga_vs ขอบขาลง (vga_sync ยังไม่ทำงาน?)");
-        $finish;
+        #2100000000;
+        $fatal(1,"Frame dump timeout");
     end
 endmodule
-
 `default_nettype wire
