@@ -130,7 +130,7 @@ module tb_game_core;
     endtask
 
     // ---------------- watchdog
-    initial begin #4_000_000_000; $display("FAIL: tb_game_core watchdog timeout"); $finish; end
+    initial begin #100_000_000; $display("FAIL: tb_game_core watchdog timeout"); $finish; end
 
     integer i, hungry_before, k;
     reg [2:0] phase_dummy;
