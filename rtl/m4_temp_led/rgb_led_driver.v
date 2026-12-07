@@ -3,6 +3,7 @@
 // -----------------------------------------------------------------------------
 // LD16 = อารมณ์หลัก : Happy เขียว, Hungry เหลือง, Sick ม่วงแดง(magenta), Dizzy ฟ้า(cyan)
 //                    ดับเมื่อ game_state = ST_SLEEP, ST_TITLE, ST_SETUP, ST_DEAD
+//                    EMO_SLEEPY ไม่มีในตารางสี -> ดับ
 // LD17 = สถานะพิเศษ (เรียงตามความสำคัญ):
 //         ST_ICU           -> ขาว
 //         critical_active  -> แดงกะพริบ (ใช้ blink)
@@ -17,7 +18,9 @@
 `default_nettype none
 `include "sensepet_defs.vh"
 
-module rgb_led_driver (
+module rgb_led_driver #(
+    parameter [7:0] PWM_ON = 8'd32     // LED on while counter < 32 -> 32/256 = 12.5 %
+)(
     input  wire              clk,
     input  wire              rst,
     input  wire [`EMO_W-1:0] emotion,
@@ -27,9 +30,61 @@ module rgb_led_driver (
     output wire [2:0]        led16_rgb,   // {R,G,B}
     output wire [2:0]        led17_rgb    // {R,G,B}
 );
-    // TODO (Varakron): เขียนจริงแทนบรรทัดข้างล่าง
-    assign led16_rgb = 3'b000;
-    assign led17_rgb = 3'b000;
+    // colours {R,G,B}
+    localparam [2:0] C_OFF     = 3'b000,
+                     C_RED     = 3'b100,
+                     C_GREEN   = 3'b010,
+                     C_BLUE    = 3'b001,
+                     C_YELLOW  = 3'b110,
+                     C_MAGENTA = 3'b101,
+                     C_CYAN    = 3'b011,
+                     C_WHITE   = 3'b111;
+
+    // ---- LD16: emotion colour (only while AWAKE or ICU)
+    // (function + assign instead of always @(*): also evaluates at time 0 in sim)
+    function [2:0] emo_to_color(input [`EMO_W-1:0] emo);
+        case (emo)
+            `EMO_HAPPY:  emo_to_color = C_GREEN;
+            `EMO_HUNGRY: emo_to_color = C_YELLOW;
+            `EMO_SICK:   emo_to_color = C_MAGENTA;
+            `EMO_DIZZY:  emo_to_color = C_CYAN;
+            default:     emo_to_color = C_OFF;   // EMO_SLEEPY: not in the colour table
+        endcase
+    endfunction
+
+    wire [2:0] emo_color = emo_to_color(emotion);
+
+    wire show_emotion = (game_state == `ST_AWAKE) || (game_state == `ST_ICU);
+    wire game_on      = show_emotion || (game_state == `ST_SLEEP);
+
+    wire [2:0] c16 = show_emotion ? emo_color : C_OFF;
+
+    // ---- LD17: ICU white > critical blinking red > sleep blue > off
+    wire [2:0] c17 = !game_on                     ? C_OFF :    // TITLE / SETUP / DEAD
+                     (game_state == `ST_ICU)      ? C_WHITE :
+                     critical_active              ? (blink ? C_RED : C_OFF) :
+                     (game_state == `ST_SLEEP)    ? C_BLUE :
+                                                    C_OFF;
+
+    // ---- PWM dimming: free-running 8-bit counter
+    reg [7:0] pwm_cnt;
+    reg [2:0] led16_q, led17_q;
+    wire      pwm_on = (pwm_cnt < PWM_ON);
+
+    always @(posedge clk) begin
+        if (rst) begin
+            pwm_cnt <= 8'd0;
+            led16_q <= C_OFF;
+            led17_q <= C_OFF;
+        end else begin
+            pwm_cnt <= pwm_cnt + 8'd1;
+            led16_q <= pwm_on ? c16 : C_OFF;
+            led17_q <= pwm_on ? c17 : C_OFF;
+        end
+    end
+
+    assign led16_rgb = led16_q;
+    assign led17_rgb = led17_q;
 endmodule
 
 `default_nettype wire
