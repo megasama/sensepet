@@ -1,17 +1,18 @@
 // =============================================================================
 // game_core.v  —  เจ้าของ: Karnsinee (M1)
 // -----------------------------------------------------------------------------
-// สมองของเกม: state machine หลัก, stat, เมนู, ตั้งชื่อ/สี, sleep, ICU, ตาย, Game Reset
-// ภายในแนะนำให้แยกเป็น (พอร์ตภายในเปลี่ยนได้ตามสะดวก M1):
-//   game_fsm.v      : TITLE -> SETUP -> AWAKE <-> SLEEP -> ICU -> DEAD
-//   stat_engine.v   : Hunger / Happiness / Health + age
-//   icu_logic.v     : countdown, รอบ ICU, ตรวจคำตอบจากสวิตช์
-//   emotion_logic.v : เลือก emotion ตามลำดับ Sick > Dizzy > Hungry > Sleepy > Happy
+// สมองของเกม: ต่อโมดูลย่อยเข้าด้วยกัน (ไม่มี logic เกมของตัวเอง นอกจาก clamp shake_amt)
 //
-// Game Reset: ทำภายในโมดูลนี้เอง (ตอน ST_DEAD กด BTNC) ห้ามส่งออกไปรีเซ็ต sensor/VGA
-// ทุกตัวเลขกฎเกมให้ใช้ค่าใน sensepet_defs.vh
+//   game_fsm      : state หลัก, เมนู, ตั้งชื่อ/สี, sleep, animation, fast_mode, คำขอเสียง
+//   stat_engine   : Hunger / Happiness / Health + age_days
+//   icu_logic     : นับถอยหลังวิกฤต, รอบ ICU, ตรวจคำตอบจากสวิตช์
+//   emotion_logic : เลือก emotion ตามลำดับ Sick > Dizzy > Hungry > Sleepy > Happy
+//   sfx_ctrl      : รวมคำขอเสียงเป็น sfx_start/sfx_id ชุดเดียว (กันเสียงตัดกัน)
 //
-// [สัญญา] ห้ามเปลี่ยนชื่อ/ความกว้างพอร์ตของ game_core
+// Game Reset: game_rst เป็น wire ภายในไฟล์นี้เท่านั้น (ไม่ออกพอร์ต) -> sensor/VGA ทำงานต่อ
+//   System Reset: sys_rst (CPU RESET) เข้าทุกโมดูลย่อยทาง rst
+//
+// [สัญญา] พอร์ตของ game_core ตรงกับ sensepet_top.v / Interface Spec ทุกตัว ห้ามเปลี่ยน
 // =============================================================================
 `timescale 1ns/1ps
 `default_nettype none
@@ -68,29 +69,88 @@ module game_core (
     output wire                 heartbeat_en,
     output wire                 warn_en
 );
-    // TODO (Karnsinee): เขียนจริงแทนบรรทัดข้างล่าง
-    assign expr_gen_start  = 1'b0;
-    assign fast_mode       = 1'b0;
-    assign game_state      = `ST_TITLE;
-    assign setup_phase     = `SETUP_NAME;
-    assign hunger          = `STAT_INIT;
-    assign happiness       = `STAT_INIT;
-    assign health          = `STAT_INIT;
-    assign emotion         = `EMO_HAPPY;
-    assign menu_sel        = `MENU_FEED;
-    assign pet_color       = `COLOR_PINK;
-    assign name_chars      = {`NAME_W{1'b0}};
-    assign name_cursor     = 3'd0;
-    assign anim_id         = `ANIM_IDLE;
-    assign dizzy_active    = 1'b0;
-    assign critical_active = 1'b0;
-    assign countdown_sec   = 6'd0;
-    assign age_days        = 14'd0;
-    assign icu_round       = 2'd0;
-    assign sfx_start       = 1'b0;
-    assign sfx_id          = `SFX_CLICK;
-    assign heartbeat_en    = 1'b0;
-    assign warn_en         = 1'b0;
+    // ---------------------------------------------------------------- สัญญาณภายใน
+    wire game_rst;                                   // Game Reset (ภายในเท่านั้น)
+    wire in_play  = (game_state == `ST_AWAKE) || (game_state == `ST_SLEEP);
+    wire sleeping = (game_state == `ST_SLEEP);
+    wire in_icu   = (game_state == `ST_ICU);
+    wire hot      = (temp_level == `TEMP_HOT);
+
+    // กัน shake_amt ผิดปกติ (เช่น 0 จาก accel_sensor ที่ยังเป็นโมดูลเปล่า / เกิน 20)
+    wire [6:0] shake_amt_c = (shake_amt < `SHAKE_AMT_MIN) ? `SHAKE_AMT_MIN :
+                             (shake_amt > `SHAKE_AMT_MAX) ? `SHAKE_AMT_MAX : shake_amt;
+
+    wire cmd_feed, cmd_play, cmd_med, cmd_shake2, cmd_shake3;
+    wire any_zero, any_crit, icu_trigger;
+    wire ev_correct, ev_survive, ev_wrong;
+    wire        hi_valid, lo_valid, lo_prio;
+    wire [`SFX_W-1:0] hi_id, lo_id;
+
+    // ---------------------------------------------------------------- FSM
+    game_fsm u_fsm (
+        .clk(clk), .rst(rst),
+        .tick_10hz(tick_10hz), .tick_1hz(tick_1hz),
+        .btn_pulse(btn_pulse), .btn_level(btn_level),
+        .shake_event(shake_event), .shake_level(shake_level), .shake_amt(shake_amt_c),
+        .hunger(hunger), .happiness(happiness), .emotion(emotion),
+        .icu_trigger(icu_trigger),
+        .ev_correct(ev_correct), .ev_survive(ev_survive), .ev_wrong(ev_wrong),
+        .game_rst(game_rst), .fast_mode(fast_mode),
+        .state(game_state), .setup_phase(setup_phase),
+        .menu_sel(menu_sel), .pet_color(pet_color),
+        .name_chars(name_chars), .name_cursor(name_cursor),
+        .anim_id(anim_id), .dizzy_active(dizzy_active),
+        .cmd_feed(cmd_feed), .cmd_play(cmd_play), .cmd_med(cmd_med),
+        .cmd_shake2(cmd_shake2), .cmd_shake3(cmd_shake3),
+        .hi_valid(hi_valid), .hi_id(hi_id),
+        .lo_valid(lo_valid), .lo_id(lo_id), .lo_prio(lo_prio)
+    );
+
+    // ---------------------------------------------------------------- stat
+    stat_engine u_stat (
+        .clk(clk), .rst(rst), .game_rst(game_rst),
+        .game_tick(game_tick), .run_en(in_play), .sleeping(sleeping), .hot(hot),
+        .cmd_feed(cmd_feed), .cmd_play(cmd_play), .cmd_med(cmd_med),
+        .cmd_shake2(cmd_shake2), .cmd_shake3(cmd_shake3),
+        .cmd_revive(ev_survive),                     // ไม่ผ่าน register: revive พร้อมกับออกจาก ICU
+        .shake_amt(shake_amt_c),
+        .hunger(hunger), .happiness(happiness), .health(health),
+        .age_days(age_days), .any_zero(any_zero), .any_crit(any_crit)
+    );
+
+    // ---------------------------------------------------------------- ICU
+    icu_logic u_icu (
+        .clk(clk), .rst(rst), .game_rst(game_rst),
+        .tick_1hz(tick_1hz), .tick_10hz(tick_10hz),
+        .in_play(in_play), .in_icu(in_icu),
+        .any_zero(any_zero), .any_crit(any_crit),
+        .btn_c_pulse(btn_pulse[`BTN_C]), .sw(sw),
+        .expr_ready(expr_ready), .expr_nvars(expr_nvars),
+        .expr_v0(expr_v0), .expr_v1(expr_v1), .expr_v2(expr_v2),
+        .expr_op1(expr_op1), .expr_op2(expr_op2), .expr_target(expr_target),
+        .expr_gen_start(expr_gen_start),
+        .critical_active(critical_active), .countdown_sec(countdown_sec),
+        .icu_trigger(icu_trigger), .icu_round(icu_round),
+        .ev_correct(ev_correct), .ev_survive(ev_survive), .ev_wrong(ev_wrong)
+    );
+
+    // ---------------------------------------------------------------- emotion
+    emotion_logic #(.HOT_IS_SICK(1)) u_emo (
+        .hunger(hunger), .health(health), .hot(hot),
+        .dizzy_active(dizzy_active), .sleeping(sleeping),
+        .emotion(emotion)
+    );
+
+    // ---------------------------------------------------------------- เสียง
+    sfx_ctrl u_sfx (
+        .clk(clk), .rst(rst), .tick_10hz(tick_10hz),
+        .hi_valid(hi_valid), .hi_id(hi_id),
+        .lo_valid(lo_valid), .lo_id(lo_id), .lo_prio(lo_prio),
+        .sfx_start(sfx_start), .sfx_id(sfx_id)
+    );
+
+    assign heartbeat_en = in_icu;            // ICU: เสียงหัวใจ
+    assign warn_en      = critical_active;   // นับถอยหลัง: บี๊บเตือน
 endmodule
 
 `default_nettype wire
