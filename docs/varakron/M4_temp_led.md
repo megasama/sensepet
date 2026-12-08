@@ -71,6 +71,7 @@ Final thresholds after tuning (M1 updated `sensepet_defs.vh`): `TEMP_WARM_DELTA`
 | A1 `i2c_error` = 0 (7-seg status `0110`, LED[6] off) | PASS — the ADT7420 ACKs | `board_A1A2_status_0110.jpg` |
 | A2 `baseline_ready` = 1 (LED[4] on) | PASS | `board_A1A2_status_0110.jpg` |
 | A3 raw value | PASS — `0216` = 33.4 °C on a warm board, `0193` = 25.2 °C on a cool board | `board_A3_raw_0216.jpg` |
+| A4 baseline on 7-seg (`SW[2:0]=2`) | PASS — `01A9` during the finger test, `01BB` a few minutes later: drift followed the board warming up (+18 LSB ≈ 3 min of Normal at 1 LSB / 10 s) | `board_A4_baseline_01BB.jpg` |
 | A5 no touch → Normal | PASS | — |
 | A6 finger → Warm → Hot | PASS — baseline `01A9`; `01B8` (+15) = Warm, `01BD` (+20) = Hot | `board_A6_warm_01B8.jpg`, `board_A6_hot_01BD.jpg` |
 | A7 release → Normal | PASS — `01AA` (+1) = Normal | `board_A7_normal_01AA.jpg` |
