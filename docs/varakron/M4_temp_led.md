@@ -9,7 +9,7 @@ Owner: Varakron Vimolgarnjana · Branch: `m4-varakron`
 | `rtl/m4_temp_led/i2c_temp_ctrl.v` | I2C master at 100 kHz. Every 250 ms it reads the ADT7420 temperature register (address 0x4B, register 0x00) and outputs a 13-bit signed `temp_raw` (1 LSB = 1/16 °C). It sets `i2c_error` if the chip does not ACK and retries on the next poll. |
 | `rtl/m4_temp_led/temp_classifier.v` | Averages the first 8 readings into `temp_baseline` and then classifies the reading as NORMAL, WARM (+1.5 °C) or HOT (+3.0 °C), with 0.5 °C hysteresis. While the level stays NORMAL, the baseline drifts 1 LSB toward the reading every 10 s. The output is NORMAL until the baseline is ready and whenever `i2c_error` is set. |
 | `rtl/m4_temp_led/temp_sensor.v` | Wrapper that connects the two modules above. Ports are unchanged from the starter kit. |
-| `rtl/m4_temp_led/rgb_led_driver.v` | Sets LD16 to the emotion colour and LD17 to the special-state colour, dimmed by an 8-bit PWM that is on while the counter is below 32 (12.5 % duty). Ports are unchanged. |
+| `rtl/m4_temp_led/rgb_led_driver.v` | Sets LD16 to the emotion colour and LD17 to the special-state colour, dimmed by an 8-bit PWM with a separate duty per channel (R 64/256, G 16/256, B 24/256) so mixed colours look right. Ports are unchanged. |
 
 ### I2C transaction (`i2c_temp_ctrl`)
 
@@ -55,7 +55,7 @@ Run each from the repo root:
 |---|---|---|---|
 | `tb_i2c_temp_ctrl` | `./sim/run.sh sim/m4_temp_led/tb_i2c_temp_ctrl.v` | A fake ADT7420 sends 0x0C 0x80, which must read as `temp_raw` = 400 (25.0 °C). Also checks −1.0 °C → −16, that the register pointer is 0x00, START/RSTART/STOP counts, master ACK/NACK, that a missing chip sets `i2c_error` = 1, and that the controller recovers when the chip returns. | PASS |
 | `tb_temp_classifier` | `./sim/run.sh sim/m4_temp_led/tb_temp_classifier.v` | Baseline from the first 8 readings; every threshold edge computed from `sensepet_defs.vh` (W−1 NORMAL, W WARM, H HOT, H−Y still HOT, H−Y−1 WARM, W−Y still WARM, W−Y−1 NORMAL), so it still passes after the thresholds are tuned; `i2c_error` forces NORMAL; drift only while NORMAL; negative temperatures; CPU reset clears the baseline. | PASS |
-| `tb_rgb_led_driver` | `./sim/run.sh sim/m4_temp_led/tb_rgb_led_driver.v` | 16 cases covering every row of the colour table, each checked for exactly 32/256 PWM duty. | PASS |
+| `tb_rgb_led_driver` | `./sim/run.sh sim/m4_temp_led/tb_rgb_led_driver.v` | 16 cases covering every row of the colour table, each channel checked for exactly its own PWM duty (`PWM_ON_R/G/B`). | PASS |
 | `tb_temp_sensor` | `./sim/run.sh sim/m4_temp_led/tb_temp_sensor.v` | The whole chain with the fake chip: baseline → finger between W and H → WARM → above H → HOT → cooling inside hysteresis → still HOT → release → NORMAL; chip unplugged → error, level NORMAL. Thresholds come from `sensepet_defs.vh`. | PASS |
 
 Simulator: Icarus Verilog 12.0. The temperature testbenches were also run with WARM/HOT/HYST = 8/16/4, 6/12/3 and 10/20/4: all PASS. `tb_top_smoke` also passes with these modules. Yosys `synth_xilinx` reports no errors or warnings (about 150 FFs and 34 CARRY4). This is a quick synthesis check, not a Vivado build.
@@ -116,6 +116,7 @@ Range 449–456 LSB = 7 LSB (0.44 °C) over 10 minutes, about 1 LSB per minute a
 | 2026-12-07 | Fake chip sent the LSB with the wrong first bit (read 384 instead of 400) | The model used a `wire` that had not updated yet within the same time step | Index the chip registers directly in the model | — |
 | 2026-12-08 | Finger on the ADT7420 never reached Warm | The board heats itself to 31–34 °C, close to skin temperature; the finger added only +0.7 °C (+11 LSB) vs the +1.5 °C threshold | M1 set thresholds to 8/16/4; temperature testbenches now read the thresholds from `sensepet_defs.vh`; retest PASS (Warm +15, Hot +20) | `board_finger_old_threshold_019A.jpg`, `board_A6_*.jpg` |
 | 2026-12-08 | Reading rose from `01F2` to `021E` without a finger | Board still warming up after power-on; baseline drift (1 LSB / 10 s) is slower than the warm-up | Leave the board on 5–10 min, then CPU RESET before testing / demo | — |
+| 2026-12-08 | B9/B10: LD17 white looked light blue (and mixed colours were off) | The green and blue dies of the board's RGB LED are much brighter than red; all three channels had the same 32/256 duty | Separate PWM duty per channel: R 64, G 16, B 24 (parameters `PWM_ON_R/G/B`); retest on the board | B9 photo |
 
 ## References (Varakron collects everyone's links here)
 

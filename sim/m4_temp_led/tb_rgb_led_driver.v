@@ -3,8 +3,8 @@
 // -----------------------------------------------------------------------------
 // Checks every row of the colour table in the M4 guide. For each case it
 // watches 256 clocks (one PWM period) and counts how many cycles each channel
-// is on: a lit channel must be on exactly 32/256 cycles (12.5 % dim), an
-// unlit channel 0 cycles.
+// is on: a lit channel must be on exactly its own duty (PWM_ON_R / _G / _B out
+// of 256, read from the DUT's parameters), an unlit channel 0 cycles.
 // Run: ./sim/run.sh sim/m4_temp_led/tb_rgb_led_driver.v
 // =============================================================================
 `timescale 1ns/1ps
@@ -32,6 +32,11 @@ module tb_rgb_led_driver;
     integer errors = 0;
     integer n_cases = 0;
 
+    // expected on-cycles per channel: ch 2 = R, 1 = G, 0 = B
+    function integer duty(input integer ch);
+        duty = (ch == 2) ? dut.PWM_ON_R : (ch == 1) ? dut.PWM_ON_G : dut.PWM_ON_B;
+    endfunction
+
     // measure one PWM period, return which channels are lit and check the duty
     task measure(output [2:0] c16, output [2:0] c17);
         integer k, ch;
@@ -50,9 +55,9 @@ module tb_rgb_led_driver;
             for (ch = 0; ch < 3; ch = ch + 1) begin
                 c16[ch] = (on16[ch] != 0);
                 c17[ch] = (on17[ch] != 0);
-                if ((on16[ch] != 0 && on16[ch] != 32) || (on17[ch] != 0 && on17[ch] != 32)) begin
+                if ((on16[ch] != 0 && on16[ch] != duty(ch)) || (on17[ch] != 0 && on17[ch] != duty(ch))) begin
                     errors = errors + 1;
-                    $display("FAIL: duty not 32/256 (ch %0d: %0d, %0d)", ch, on16[ch], on17[ch]);
+                    $display("FAIL: duty not %0d/256 (ch %0d: %0d, %0d)", duty(ch), ch, on16[ch], on17[ch]);
                 end
             end
         end
