@@ -17,7 +17,12 @@
 `default_nettype none
 `include "sensepet_defs.vh"
 
-module temp_sensor (
+module temp_sensor #(
+    // defaults = real board timing; testbenches shrink these to run fast
+    parameter integer I2C_QUARTER = `CLK_HZ / (4 * `I2C_HZ),
+    parameter integer POLL_MS     = `TEMP_POLL_MS,
+    parameter integer DRIFT_MS    = 10_000
+)(
     input  wire                     clk,
     input  wire                     rst,
     input  wire                     tick_1khz,
@@ -33,15 +38,23 @@ module temp_sensor (
     output wire [`TLVL_W-1:0]       temp_level,      // `TEMP_NORMAL / WARM / HOT
     output wire                     i2c_error        // level: ชิปไม่ตอบ (NACK)
 );
-    // TODO (Varakron): เขียนจริงแทนบรรทัดข้างล่าง
-    assign scl_drive_low  = 1'b0;
-    assign sda_drive_low  = 1'b0;
-    assign temp_raw       = {`TEMP_W{1'b0}};
-    assign temp_valid     = 1'b0;
-    assign temp_baseline  = {`TEMP_W{1'b0}};
-    assign baseline_ready = 1'b0;
-    assign temp_level     = `TEMP_NORMAL;
-    assign i2c_error      = 1'b0;
+    i2c_temp_ctrl #(
+        .QUARTER(I2C_QUARTER),
+        .POLL_MS(POLL_MS)
+    ) u_i2c (
+        .clk(clk), .rst(rst), .tick_1khz(tick_1khz),
+        .scl_drive_low(scl_drive_low), .sda_drive_low(sda_drive_low), .sda_in(sda_in),
+        .temp_raw(temp_raw), .temp_valid(temp_valid), .i2c_error(i2c_error)
+    );
+
+    temp_classifier #(
+        .DRIFT_MS(DRIFT_MS)
+    ) u_class (
+        .clk(clk), .rst(rst), .tick_1khz(tick_1khz),
+        .temp_raw(temp_raw), .temp_valid(temp_valid), .i2c_error(i2c_error),
+        .temp_baseline(temp_baseline), .baseline_ready(baseline_ready),
+        .temp_level(temp_level)
+    );
 endmodule
 
 `default_nettype wire
