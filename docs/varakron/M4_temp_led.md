@@ -54,15 +54,27 @@ Run each from the repo root:
 | Testbench | Command | What it checks | Result |
 |---|---|---|---|
 | `tb_i2c_temp_ctrl` | `./sim/run.sh sim/m4_temp_led/tb_i2c_temp_ctrl.v` | A fake ADT7420 sends 0x0C 0x80, which must read as `temp_raw` = 400 (25.0 °C). Also checks −1.0 °C → −16, that the register pointer is 0x00, START/RSTART/STOP counts, master ACK/NACK, that a missing chip sets `i2c_error` = 1, and that the controller recovers when the chip returns. | PASS |
-| `tb_temp_classifier` | `./sim/run.sh sim/m4_temp_led/tb_temp_classifier.v` | Baseline from the first 8 readings; +30 → WARM, +50 → HOT, +45 → still HOT, +35 → WARM; both hysteresis edges; `i2c_error` forces NORMAL; drift only while NORMAL; negative temperatures; CPU reset clears the baseline. | PASS |
+| `tb_temp_classifier` | `./sim/run.sh sim/m4_temp_led/tb_temp_classifier.v` | Baseline from the first 8 readings; every threshold edge computed from `sensepet_defs.vh` (W−1 NORMAL, W WARM, H HOT, H−Y still HOT, H−Y−1 WARM, W−Y still WARM, W−Y−1 NORMAL), so it still passes after the thresholds are tuned; `i2c_error` forces NORMAL; drift only while NORMAL; negative temperatures; CPU reset clears the baseline. | PASS |
 | `tb_rgb_led_driver` | `./sim/run.sh sim/m4_temp_led/tb_rgb_led_driver.v` | 16 cases covering every row of the colour table, each checked for exactly 32/256 PWM duty. | PASS |
-| `tb_temp_sensor` | `./sim/run.sh sim/m4_temp_led/tb_temp_sensor.v` | The whole chain with the fake chip: baseline → finger at 27 °C → WARM → 28.5 °C → HOT → release → NORMAL; chip unplugged → error, level NORMAL. | PASS |
+| `tb_temp_sensor` | `./sim/run.sh sim/m4_temp_led/tb_temp_sensor.v` | The whole chain with the fake chip: baseline → finger between W and H → WARM → above H → HOT → cooling inside hysteresis → still HOT → release → NORMAL; chip unplugged → error, level NORMAL. Thresholds come from `sensepet_defs.vh`. | PASS |
 
-Simulator: Icarus Verilog 12.0. `tb_top_smoke` also passes with these modules. Yosys `synth_xilinx` reports no errors or warnings (about 150 FFs and 34 CARRY4). This is a quick synthesis check, not a Vivado build.
+Simulator: Icarus Verilog 12.0. The temperature testbenches were also run with WARM/HOT/HYST = 8/16/4, 6/12/3 and 10/20/4: all PASS. `tb_top_smoke` also passes with these modules. Yosys `synth_xilinx` reports no errors or warnings (about 150 FFs and 34 CARRY4). This is a quick synthesis check, not a Vivado build.
 
 The testbenches shorten the timing through parameters: `QUARTER` 250 → 5, `POLL_MS` 250 → 20, `DRIFT_MS` 10000 → 50. The top level uses the defaults, which are the real board timing.
 
-## Board test plan (not done yet — needs the Nexys A7)
+## Board results (2026-12-08)
+
+| Test | Result |
+|---|---|
+| A1 `i2c_error` = 0 (7-seg status `0110`, LED[6] off) | PASS — the ADT7420 ACKs |
+| A2 `baseline_ready` = 1 (LED[4] on) | PASS |
+| A3 raw value | PASS — `0216` = 33.4 °C (board self-heats, so above room temperature) |
+| A9 CPU RESET re-takes the baseline | PASS |
+| A6 finger → Warm | Not reached with the original thresholds — finger raised the reading only `01F2` → `01FD` (+11 LSB, +0.7 °C) |
+
+The board warms itself to about 31–34 °C, close to skin temperature, so a finger cannot add the +1.5 °C (24 LSB) the original WARM threshold needed. Proposed to M1 (owner of `sensepet_defs.vh`): `TEMP_WARM_DELTA` 24 → 8, `TEMP_HOT_DELTA` 48 → 16, `TEMP_HYST` 8 → 4. The M4 RTL reads these defines, so no M4 code change is needed. Also: leave the board on for 5–10 minutes, then press CPU RESET, before the finger test or the demo. Otherwise the warm-up after power-on can read as a false Warm/Hot, because baseline drift only follows at 1 LSB per 10 s.
+
+## Board test plan (remaining)
 
 1. Debug display `SW[2:0]=7`: LED[6] `i2c_error` should be off and LED[4] `baseline_ready` on (after about 2 s).
 2. `SW[2:0]=1` shows the raw value on the 7-seg. At a room temperature of 25 °C it should read about `0190`. `SW[2:0]=2` shows the baseline.
@@ -77,6 +89,8 @@ The testbenches shorten the timing through parameters: `QUARTER` 250 → 5, `POL
 | 2026-12-07 | `tb_rgb_led_driver`: the first case gave LD16 = `xxx` | An `always @(*)` block whose input (`emotion`) is constant from time 0 never runs in the simulator | Rewrote the colour logic as a `function` + `assign`, which is evaluated at time 0 | — |
 | 2026-12-07 | `tb_i2c_temp_ctrl` counted 2 STOPs in one transaction | The fake chip saw SDA go from X to 1 at reset as a STOP | Count START/STOP only after reset is released | — |
 | 2026-12-07 | Fake chip sent the LSB with the wrong first bit (read 384 instead of 400) | The model used a `wire` that had not updated yet within the same time step | Index the chip registers directly in the model | — |
+| 2026-12-08 | Finger on the ADT7420 never reached Warm | The board heats itself to 31–34 °C, close to skin temperature; the finger added only +0.7 °C (+11 LSB) vs the +1.5 °C threshold | Proposed thresholds 8/16/4 to M1; made the temperature testbenches read the thresholds from `sensepet_defs.vh` | board photos `01F2` → `01FD` |
+| 2026-12-08 | Reading rose from `01F2` to `021E` without a finger | Board still warming up after power-on; baseline drift (1 LSB / 10 s) is slower than the warm-up | Leave the board on 5–10 min, then CPU RESET before testing / demo | — |
 
 ## References (Varakron collects everyone's links here)
 
