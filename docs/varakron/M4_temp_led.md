@@ -64,17 +64,22 @@ The testbenches shorten the timing through parameters: `QUARTER` 250 → 5, `POL
 
 ## Board results (2026-12-08)
 
-| Test | Result |
-|---|---|
-| A1 `i2c_error` = 0 (7-seg status `0110`, LED[6] off) | PASS — the ADT7420 ACKs |
-| A2 `baseline_ready` = 1 (LED[4] on) | PASS |
-| A3 raw value | PASS — `0216` = 33.4 °C (board self-heats, so above room temperature) |
-| A9 CPU RESET re-takes the baseline | PASS |
-| A6 finger → Warm | Not reached with the original thresholds — finger raised the reading only `01F2` → `01FD` (+11 LSB, +0.7 °C) |
+Final thresholds after tuning (M1 updated `sensepet_defs.vh`): `TEMP_WARM_DELTA` = 8 (+0.5 °C), `TEMP_HOT_DELTA` = 16 (+1.0 °C), `TEMP_HYST` = 4.
 
-The board warms itself to about 31–34 °C, close to skin temperature, so a finger cannot add the +1.5 °C (24 LSB) the original WARM threshold needed. Proposed to M1 (owner of `sensepet_defs.vh`): `TEMP_WARM_DELTA` 24 → 8, `TEMP_HOT_DELTA` 48 → 16, `TEMP_HYST` 8 → 4. The M4 RTL reads these defines, so no M4 code change is needed. Also: leave the board on for 5–10 minutes, then press CPU RESET, before the finger test or the demo. Otherwise the warm-up after power-on can read as a false Warm/Hot, because baseline drift only follows at 1 LSB per 10 s.
+| Test | Result | Evidence (`docs/varakron/`) |
+|---|---|---|
+| A1 `i2c_error` = 0 (7-seg status `0110`, LED[6] off) | PASS — the ADT7420 ACKs | `board_A1A2_status_0110.jpg` |
+| A2 `baseline_ready` = 1 (LED[4] on) | PASS | `board_A1A2_status_0110.jpg` |
+| A3 raw value | PASS — `0216` = 33.4 °C on a warm board, `0193` = 25.2 °C on a cool board | `board_A3_raw_0216.jpg` |
+| A5 no touch → Normal | PASS | — |
+| A6 finger → Warm → Hot | PASS — baseline `01A9`; `01B8` (+15) = Warm, `01BD` (+20) = Hot | `board_A6_warm_01B8.jpg`, `board_A6_hot_01BD.jpg` |
+| A7 release → Normal | PASS — `01AA` (+1) = Normal | `board_A7_normal_01AA.jpg` |
+| A9 CPU RESET re-takes the baseline | PASS | — |
+| A6 with the original thresholds (24/48/8) | FAIL — finger only +11 (`01F2` → `01FD`) and +7 (`0193` → `019A`) | `board_finger_old_threshold_019A.jpg` |
 
-## Board test plan (remaining)
+The board warms itself to about 31–34 °C after running for a while, close to skin temperature, so a finger could not add the +1.5 °C (24 LSB) of the original WARM threshold. The thresholds were lowered to 8/16/4; the M4 RTL reads these defines, so no M4 code changed. Before the finger test or the demo, leave the board on for 5–10 minutes and then press CPU RESET. Otherwise the warm-up after power-on can read as a false Warm/Hot, because baseline drift only follows at 1 LSB per 10 s.
+
+## Board test plan (remaining: A8 repeat x3, A10 drift log, RGB LED, integration)
 
 1. Debug display `SW[2:0]=7`: LED[6] `i2c_error` should be off and LED[4] `baseline_ready` on (after about 2 s).
 2. `SW[2:0]=1` shows the raw value on the 7-seg. At a room temperature of 25 °C it should read about `0190`. `SW[2:0]=2` shows the baseline.
@@ -89,7 +94,7 @@ The board warms itself to about 31–34 °C, close to skin temperature, so a fin
 | 2026-12-07 | `tb_rgb_led_driver`: the first case gave LD16 = `xxx` | An `always @(*)` block whose input (`emotion`) is constant from time 0 never runs in the simulator | Rewrote the colour logic as a `function` + `assign`, which is evaluated at time 0 | — |
 | 2026-12-07 | `tb_i2c_temp_ctrl` counted 2 STOPs in one transaction | The fake chip saw SDA go from X to 1 at reset as a STOP | Count START/STOP only after reset is released | — |
 | 2026-12-07 | Fake chip sent the LSB with the wrong first bit (read 384 instead of 400) | The model used a `wire` that had not updated yet within the same time step | Index the chip registers directly in the model | — |
-| 2026-12-08 | Finger on the ADT7420 never reached Warm | The board heats itself to 31–34 °C, close to skin temperature; the finger added only +0.7 °C (+11 LSB) vs the +1.5 °C threshold | Proposed thresholds 8/16/4 to M1; made the temperature testbenches read the thresholds from `sensepet_defs.vh` | board photos `01F2` → `01FD` |
+| 2026-12-08 | Finger on the ADT7420 never reached Warm | The board heats itself to 31–34 °C, close to skin temperature; the finger added only +0.7 °C (+11 LSB) vs the +1.5 °C threshold | M1 set thresholds to 8/16/4; temperature testbenches now read the thresholds from `sensepet_defs.vh`; retest PASS (Warm +15, Hot +20) | `board_finger_old_threshold_019A.jpg`, `board_A6_*.jpg` |
 | 2026-12-08 | Reading rose from `01F2` to `021E` without a finger | Board still warming up after power-on; baseline drift (1 LSB / 10 s) is slower than the warm-up | Leave the board on 5–10 min, then CPU RESET before testing / demo | — |
 
 ## References (Varakron collects everyone's links here)
