@@ -4,8 +4,9 @@
 // Whole chain: temp_sensor (i2c_temp_ctrl + temp_classifier) talking to a
 // behavioural ADT7420. Simulates a finger on the chip:
 //   room 25 °C -> baseline_ready, NORMAL
-//   finger: 25 -> 27 °C (+32 LSB) -> WARM, 25 -> 28.5 °C (+56) -> HOT
-//   release: back to 25 °C -> NORMAL
+//   finger: baseline + (W+H)/2 -> WARM, baseline + H + 8 -> HOT,
+//   cooling to baseline + H - Y -> still HOT, release: back to 25 °C -> NORMAL
+//   (W/H/Y = TEMP_WARM_DELTA / TEMP_HOT_DELTA / TEMP_HYST from sensepet_defs.vh)
 //   chip unplugged -> i2c_error = 1 and temp_level = NORMAL
 // Run: ./sim/run.sh sim/m4_temp_led/tb_temp_sensor.v
 // =============================================================================
@@ -161,6 +162,10 @@ module tb_temp_sensor;
         end
     endtask
 
+    localparam integer W = `TEMP_WARM_DELTA;
+    localparam integer H = `TEMP_HOT_DELTA;
+    localparam integer Y = `TEMP_HYST;
+
     // set the fake chip to a temperature in 1/16 °C
     task set_temp(input integer t16);
         reg [15:0] w;
@@ -196,12 +201,12 @@ module tb_temp_sensor;
         check(i2c_error == 1'b0, "i2c_error = 0");
         check(temp_level == `TEMP_NORMAL, "room temperature -> NORMAL");
 
-        set_temp(400 + 32); readings(1);     // 27.0 °C
-        check(temp_level == `TEMP_WARM, "finger 27.0 C -> WARM");
-        set_temp(400 + 56); readings(1);     // 28.5 °C
-        check(temp_level == `TEMP_HOT, "finger 28.5 C -> HOT");
-        set_temp(400 + 44); readings(1);     // cooling, inside hysteresis
-        check(temp_level == `TEMP_HOT, "27.75 C -> still HOT (hyst)");
+        set_temp(400 + (W + H) / 2); readings(1);
+        check(temp_level == `TEMP_WARM, "finger, between W and H -> WARM");
+        set_temp(400 + H + 8); readings(1);
+        check(temp_level == `TEMP_HOT, "finger, above H -> HOT");
+        set_temp(400 + H - Y); readings(1);  // cooling, inside hysteresis
+        check(temp_level == `TEMP_HOT, "cooling to H-Y -> still HOT (hyst)");
         set_temp(400); readings(1);          // finger released
         check(temp_level == `TEMP_NORMAL, "release -> NORMAL");
 
@@ -209,10 +214,10 @@ module tb_temp_sensor;
         wait_transaction;
         check(i2c_error == 1'b1, "chip gone -> i2c_error = 1");
         check(temp_level == `TEMP_NORMAL, "chip gone -> NORMAL");
-        chip_on = 1'b1; set_temp(400 + 60);
+        chip_on = 1'b1; set_temp(400 + H + 12);
         readings(1);
         check(i2c_error == 1'b0, "chip back -> i2c_error = 0");
-        check(temp_level == `TEMP_HOT, "chip back, 28.75 C -> HOT");
+        check(temp_level == `TEMP_HOT, "chip back, above H -> HOT");
 
         if (errors == 0) $display("PASS: tb_temp_sensor");
         else             $display("DONE with %0d error(s)", errors);

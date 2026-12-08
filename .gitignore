@@ -20,3 +20,4 @@ __pycache__/
 *.bak
 Thumbs.db
 .DS_Store
+sim_out/
