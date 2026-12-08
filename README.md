@@ -8,7 +8,7 @@ Unlike a typical FPGA Tamagotchi, the pet reacts to the real world through the s
 shake the board (accelerometer) or warm up the temperature sensor with a finger. When the pet is about
 to die, the player must save it by solving Boolean logic puzzles with the 16 slide switches.
 
-> ⏳ = waiting for real results from a team member (the owner is named). Fill these in before submission.
+> ⏳ = still to be filled in: board test results (Features table) and extra references from the team. Delete this note once every ⏳ is gone.
 
 ## Team
 
