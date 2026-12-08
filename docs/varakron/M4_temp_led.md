@@ -76,11 +76,29 @@ Final thresholds after tuning (M1 updated `sensepet_defs.vh`): `TEMP_WARM_DELTA`
 | A6 finger → Warm → Hot | PASS — baseline `01A9`; `01B8` (+15) = Warm, `01BD` (+20) = Hot | `board_A6_warm_01B8.jpg`, `board_A6_hot_01BD.jpg` |
 | A7 release → Normal | PASS — `01AA` (+1) = Normal | `board_A7_normal_01AA.jpg` |
 | A9 CPU RESET re-takes the baseline | PASS | — |
+| A10 10-minute drift log | DONE — 7 LSB (0.44 °C) range, see below | — |
 | A6 with the original thresholds (24/48/8) | FAIL — finger only +11 (`01F2` → `01FD`) and +7 (`0193` → `019A`) | `board_finger_old_threshold_019A.jpg` |
 
 The board warms itself to about 31–34 °C after running for a while, close to skin temperature, so a finger could not add the +1.5 °C (24 LSB) of the original WARM threshold. The thresholds were lowered to 8/16/4; the M4 RTL reads these defines, so no M4 code changed. Before the finger test or the demo, leave the board on for 5–10 minutes and then press CPU RESET. Otherwise the warm-up after power-on can read as a false Warm/Hot, because baseline drift only follows at 1 LSB per 10 s.
 
-## Board test plan (remaining: A8 repeat x3, A10 drift log, RGB LED, integration)
+### A10 drift log (2026-12-08, board already running)
+
+| Minute | 7-seg | LSB | °C |
+|---|---|---|---|
+| 1 | `01C5` | 453 | 28.31 |
+| 2 | `01C5` | 453 | 28.31 |
+| 3 | `01C6` | 454 | 28.38 |
+| 4 | `01C7` | 455 | 28.44 |
+| 5 | `01C7` | 455 | 28.44 |
+| 6 | `01C7` | 455 | 28.44 |
+| 7 | `01C7` | 455 | 28.44 |
+| 8 | `01C8` | 456 | 28.50 |
+| 9 | `01C4` | 452 | 28.25 |
+| 10 | `01C1` | 449 | 28.06 |
+
+Range 449–456 LSB = 7 LSB (0.44 °C) over 10 minutes, about 1 LSB per minute at most. Baseline drift tracking moves 1 LSB per 10 s, so it follows changes this slow easily. The 7 LSB spread is just below the WARM threshold (8), which is why drift tracking is needed to avoid a false Warm. This log was taken on a board that had already warmed up; a cold-start log would show the larger warm-up seen earlier (`01F2` → `021E`, +44 LSB).
+
+## Board test plan (remaining: A8 repeat x3, RGB LED, integration)
 
 1. Debug display `SW[2:0]=7`: LED[6] `i2c_error` should be off and LED[4] `baseline_ready` on (after about 2 s).
 2. `SW[2:0]=1` shows the raw value on the 7-seg. At a room temperature of 25 °C it should read about `0190`. `SW[2:0]=2` shows the baseline.
