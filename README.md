@@ -8,8 +8,6 @@ Unlike a typical FPGA Tamagotchi, the pet reacts to the real world through the s
 shake the board (accelerometer) or warm up the temperature sensor with a finger. When the pet is about
 to die, the player must save it by solving Boolean logic puzzles with the 16 slide switches.
 
-> ⏳ = still to be filled in: board test results (Features table) and extra references from the team. Delete this note once every ⏳ is gone.
-
 ## Team
 
 | # | Name | Student ID | Part |
@@ -24,19 +22,19 @@ to die, the player must save it by solving Boolean logic puzzles with the 16 sli
 
 | Feature | Details | Module | Status |
 |---|---|---|---|
-| Three stats | Hunger / Happiness / Health (0–100) drop over time; Health drops when the pet is very hungry or unhappy | `game_core` (M1) | ✅ sim · ⏳ board |
-| Care menu | Feed (+20 Hunger), Play (+15 Happiness), Medicine (+25 Health), Lights Off, Change color — each with an animation and a sound | M1, M2, M3 | ✅ sim · ⏳ board |
-| Name and color | 6-letter name (A–Z) and one of 4 colors chosen at the start | M1, M2 | ✅ sim · ⏳ board |
-| Five emotions | Sick > Dizzy > Hungry > Sleepy > Happy (in priority order); changes the sprite and LD16 color | M1, M2, M4 | ✅ sim · ⏳ board |
-| Three shake levels (SPI) | Below Level 1 is ignored (filters out table knocks) · L1 the pet looks up · L2 jumps, Happiness +5..20 by strength · L3 dizzy, Happiness −10, Health −5 | `accel_sensor` (M5) | ✅ sim · ⏳ board |
-| Three temperature levels (I2C) | Baseline taken at power-up · Warm ≥ +1.5 °C · Hot ≥ +3 °C (pet sweats, Happiness drops), 0.5 °C hysteresis | `temp_sensor` (M4) | ✅ sim · ⏳ board |
-| Sleep / wake | Falls asleep when Happiness ≤ 25, wakes when shaken back up to ≥ 80 · after Lights Off, wakes on a Level 2+ shake · LD17 is blue while asleep | M1 | ✅ sim · ⏳ board |
-| Critical countdown | Any stat in 1–19 → 30-second countdown on the 7-segment display + warning sound + LD17 blinking red | M1, M3, M4 | ✅ sim · ⏳ board |
-| ICU mini-game | LFSR-random puzzles with 1–3 switches using **AND / OR**, 3 rounds · all correct = pet survives (stats below 50 are raised to 50) · one wrong answer = pet dies · heartbeat sound | `icu_expr_gen` (M5), M1 | ✅ sim · ⏳ board |
-| VGA display | Title, naming, main game, ICU and Dead screens · sprites for 5 emotions × 4 colors · stat bars | `video_top` (M2) | ✅ sim |
-| 7-segment / sound | Pet age or countdown seconds · PWM sound effects for game events | `seg7_driver`, `pwm_audio` (M3) | ✅ sim |
-| Game reset / system reset | New Game resets only the game (sensors and display keep running) · CPU RESET resets the whole system | M1, `reset_sync` | ✅ sim · ⏳ board |
-| Fast-forward | Hold BTNU to run game time 20× faster (lets the grader reach the ICU quickly) | `clock_tick_gen` | ✅ sim |
+| Three stats | Hunger / Happiness / Health (0–100) drop over time; Health drops when the pet is very hungry or unhappy | `game_core` (M1) | ✅ sim · ✅ board |
+| Care menu | Feed (+20 Hunger), Play (+15 Happiness), Medicine (+25 Health), Lights Off, Change color — each with an animation and a sound | M1, M2, M3 | ✅ sim · ✅ board |
+| Name and color | 6-letter name (A–Z) and one of 4 colors chosen at the start | M1, M2 | ✅ sim · ✅ board |
+| Five emotions | Sick > Dizzy > Hungry > Sleepy > Happy (in priority order); changes the sprite and LD16 color | M1, M2, M4 | ✅ sim · ✅ board |
+| Three shake levels (SPI) | Below Level 1 is ignored (filters out table knocks) · L1 the pet looks up · L2 jumps, Happiness +5..20 by strength · L3 dizzy, Happiness −10, Health −5 | `accel_sensor` (M5) | ✅ sim · ✅ board |
+| Three temperature levels (I2C) | Baseline taken at power-up · Warm ≥ +0.5 °C · Hot ≥ +1.0 °C (pet sweats, Happiness drops), 0.25 °C hysteresis — tuned on the board, see `docs/varakron/M4_temp_led.md` | `temp_sensor` (M4) | ✅ sim · ✅ board |
+| Sleep / wake | Falls asleep when Happiness ≤ 25, wakes when shaken back up to ≥ 80 · after Lights Off, wakes on a Level 2+ shake · LD17 is blue while asleep | M1 | ✅ sim · ✅ board |
+| Critical countdown | Any stat in 1–19 → 30-second countdown on the 7-segment display + warning sound + LD17 blinking red | M1, M3, M4 | ✅ sim · ✅ board |
+| ICU mini-game | LFSR-random puzzles with 1–3 switches using **AND / OR**, 3 rounds · all correct = pet survives (stats below 50 are raised to 50) · one wrong answer = pet dies · heartbeat sound | `icu_expr_gen` (M5), M1 | ✅ sim · ✅ board |
+| VGA display | Title, naming, main game, ICU and Dead screens · sprites for 5 emotions × 4 colors · stat bars | `video_top` (M2) | ✅ sim · ✅ board |
+| 7-segment / sound | Pet age or countdown seconds · PWM sound effects for game events | `seg7_driver`, `pwm_audio` (M3) | ✅ sim · ✅ board |
+| Game reset / system reset | New Game resets only the game (sensors and display keep running) · CPU RESET resets the whole system | M1, `reset_sync` | ✅ sim · ✅ board |
+| Fast-forward | Hold BTNU to run game time 20× faster (lets the grader reach the ICU quickly) | `clock_tick_gen` | ✅ sim · ✅ board |
 
 ✅ sim = testbench passes · ✅ board = tested on the real board
 
@@ -128,9 +126,9 @@ Results from running every testbench with Icarus Verilog 12 on 8 Dec 2026, with 
 | `sim/m3_io/tb_seg7_driver.v` | Rinrada | Scans all 8 digits, digits in the right place, countdown mode, never two digits on at once | PASS |
 | `sim/m3_io/tb_pwm_audio.v` | Rinrada | At least 2 tone frequencies, heartbeat/warning on and off, short sounds can interrupt | PASS |
 | `sim/m4_temp_led/tb_i2c_temp_ctrl.v` | Varakron | Fake ADT7420 at address 0x4B sends 25.0 °C → `temp_raw` = 400; −1.0 °C → −16; START/STOP and ACK/NACK; a missing chip sets `i2c_error` and the controller recovers when it returns | PASS |
-| `sim/m4_temp_led/tb_temp_classifier.v` | Varakron | Baseline from the first 8 readings; +30 → Warm, +50 → Hot, +45 → still Hot (hysteresis), +35 → Warm; `i2c_error` forces Normal; baseline drift; negative temperatures | PASS |
-| `sim/m4_temp_led/tb_rgb_led_driver.v` | Varakron | All 16 rows of the LD16/LD17 color table, each at 32/256 PWM duty | PASS |
-| `sim/m4_temp_led/tb_temp_sensor.v` | Varakron | Whole temperature chain with the fake chip: finger at 27 °C → Warm → 28.5 °C → Hot → release → Normal; unplugged chip → error, level Normal | PASS |
+| `sim/m4_temp_led/tb_temp_classifier.v` | Varakron | Baseline from the first 8 readings; every Warm/Hot/hysteresis edge, computed from the thresholds in `sensepet_defs.vh`; `i2c_error` forces Normal; baseline drift; negative temperatures | PASS |
+| `sim/m4_temp_led/tb_rgb_led_driver.v` | Varakron | All 16 rows of the LD16/LD17 color table, each channel at its own PWM duty (R 64, G 16, B 24 /256) | PASS |
+| `sim/m4_temp_led/tb_temp_sensor.v` | Varakron | Whole temperature chain with the fake chip: finger → Warm → Hot → cooling inside the hysteresis → still Hot → release → Normal; unplugged chip → error, level Normal | PASS |
 | `sim/m5_accel_rand/tb_spi_accel_ctrl.v` | Warattaya | Fake ADXL362: init in the right order, DEVID 0xAD → `accel_ok`, X/Y/Z = 100/−50/1000 read correctly (including negatives), read every 10 ms, SCLK 1 MHz, wrong DEVID → stays off and retries | PASS |
 | `sim/m5_accel_rand/tb_shake_classifier.v` | Warattaya | Still / light vibration / table knock give no event; light/medium/strong shakes → Level 1/2/3; `shake_amt` 5–20; continuous shaking gives events ≥ 300 ms apart; values above 4095 do not overflow | PASS |
 | `sim/m5_accel_rand/tb_lfsr16.v` | Warattaya | LFSR cycles through all 65,535 states and is never 0 | PASS |
@@ -155,7 +153,7 @@ The red **CPU RESET** button resets the whole system.
 ### Sensors
 
 - **Shake the board** (hold it firmly and mind the USB/VGA cables): light = the pet looks up · medium = it jumps and Happiness rises · strong = it gets dizzy and Happiness and Health drop · while asleep, a medium or stronger shake wakes it up.
-- **Hold a finger on the temperature sensor** (the ADT7420 chip on the board): Warm → Hot, the pet sweats and Happiness drops; let go and it returns to normal.
+- **Hold a finger on the temperature sensor** (the ADT7420 chip on the board): Warm → Hot, the pet sweats and Happiness drops; let go and it returns to normal. Before testing or a demo, leave the board on for 5–10 minutes and then press CPU RESET, so the board's own warm-up is not read as Warm/Hot.
 
 ### ICU
 
@@ -217,5 +215,3 @@ Outside the ICU the switches do not affect the game, so they are used to show in
 - https://github.com/agg23/fpga-tamagotchi
 - https://github.com/agg23/tamagotchi-disassembled
 - https://fabianalvarez.dev/posts/tamagotchi/
-
-⏳ Everyone: if you used any other code or article, add it here with the part you used and how SensePet differs from it.
