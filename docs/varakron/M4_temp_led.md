@@ -99,7 +99,25 @@ The board warms itself to about 31–34 °C after running for a while, close to 
 
 Range 449–456 LSB = 7 LSB (0.44 °C) over 10 minutes, about 1 LSB per minute at most. Baseline drift tracking moves 1 LSB per 10 s, so it follows changes this slow easily. The 7 LSB spread is just below the WARM threshold (8), which is why drift tracking is needed to avoid a false Warm. This log was taken on a board that had already warmed up; a cold-start log would show the larger warm-up seen earlier (`01F2` → `021E`, +44 LSB).
 
-## Board test plan (remaining: RGB LED, integration)
+### RGB LED results (2026-12-09, `STUB_GAME_CORE`, per-channel duty R 64 / G 16 / B 24)
+
+| Test | Expected LD16 / LD17 | Result | Evidence (`docs/varakron/`) |
+|---|---|---|---|
+| B1 Awake Happy | green / off | PASS | `board_B1_happy_green.jpg` |
+| B2 Awake Hungry | yellow / off | PASS | `board_B2_hungry_yellow.jpg` |
+| B3 Awake Sick | magenta / off | PASS | `board_B3_sick_magenta.jpg` |
+| B4 Awake Dizzy | cyan / off | PASS | `board_B4_dizzy_cyan.jpg` |
+| B5 Awake Sleepy | off / off | PASS | `board_B5_sleepy_off.jpg` |
+| B6 Sleep | off / blue | PASS | `board_B6_sleep_blue.jpg` |
+| B7 Awake Sick + critical | magenta / blinking red | PASS | `board_B7_critical_red.jpg` |
+| B8 Sleep + critical | off / blinking red (beats blue) | PASS | `board_B8_sleep_critical_red.jpg` |
+| B9 ICU Hungry | yellow / white | PASS | `board_B9_icu_white.jpg` |
+| B10 ICU + critical | yellow / white (beats red) | PASS | `board_B10_icu_critical_white.jpg` |
+| B11 Title / Setup / Dead | off / off | PASS | `board_B11_title_off.jpg` |
+
+With equal 32/256 duty, white looked light blue (first B9 attempt); after the per-channel duty fix, white and yellow read correctly. White still has a slight purple tint in photos; acceptable for the demo, and adjustable with `PWM_ON_R/G/B` if wanted.
+
+## Board test plan (remaining: integration with the real game_core)
 
 1. Debug display `SW[2:0]=7`: LED[6] `i2c_error` should be off and LED[4] `baseline_ready` on (after about 2 s).
 2. `SW[2:0]=1` shows the raw value on the 7-seg. At a room temperature of 25 °C it should read about `0190`. `SW[2:0]=2` shows the baseline.
@@ -116,7 +134,7 @@ Range 449–456 LSB = 7 LSB (0.44 °C) over 10 minutes, about 1 LSB per minute a
 | 2026-12-07 | Fake chip sent the LSB with the wrong first bit (read 384 instead of 400) | The model used a `wire` that had not updated yet within the same time step | Index the chip registers directly in the model | — |
 | 2026-12-08 | Finger on the ADT7420 never reached Warm | The board heats itself to 31–34 °C, close to skin temperature; the finger added only +0.7 °C (+11 LSB) vs the +1.5 °C threshold | M1 set thresholds to 8/16/4; temperature testbenches now read the thresholds from `sensepet_defs.vh`; retest PASS (Warm +15, Hot +20) | `board_finger_old_threshold_019A.jpg`, `board_A6_*.jpg` |
 | 2026-12-08 | Reading rose from `01F2` to `021E` without a finger | Board still warming up after power-on; baseline drift (1 LSB / 10 s) is slower than the warm-up | Leave the board on 5–10 min, then CPU RESET before testing / demo | — |
-| 2026-12-08 | B9/B10: LD17 white looked light blue (and mixed colours were off) | The green and blue dies of the board's RGB LED are much brighter than red; all three channels had the same 32/256 duty | Separate PWM duty per channel: R 64, G 16, B 24 (parameters `PWM_ON_R/G/B`); retest on the board | B9 photo |
+| 2026-12-08 | B9/B10: LD17 white looked light blue (and mixed colours were off) | The green and blue dies of the board's RGB LED are much brighter than red; all three channels had the same 32/256 duty | Separate PWM duty per channel: R 64, G 16, B 24 (parameters `PWM_ON_R/G/B`); retest B1–B11 PASS | `board_B9_icu_white.jpg` |
 
 ## References (Varakron collects everyone's links here)
 
