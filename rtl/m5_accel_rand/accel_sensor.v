@@ -2,7 +2,7 @@
 // accel_sensor.v  —  เจ้าของ: Warattaya (M5)
 // -----------------------------------------------------------------------------
 // อ่าน ADXL362 ทาง SPI (mode 0, ~`SPI_HZ Hz) แล้วจัดระดับการเขย่า
-// ภายในแนะนำให้แยกเป็น:
+// ภายในแยกเป็น:
 //   spi_accel_ctrl.v   : init ชิป (soft reset, filter, measurement mode),
 //                        อ่าน DEVID, อ่าน X/Y/Z ทุก 10 ms -> accel_* + accel_valid
 //   shake_classifier.v : mag = |dx|+|dy|+|dz| เทียบ sample ก่อนหน้า
@@ -39,19 +39,22 @@ module accel_sensor (
     output wire [`SHAKE_W-1:0]      shake_level,
     output wire [6:0]               shake_amt
 );
-    // TODO (Warattaya): เขียนจริงแทนบรรทัดข้างล่าง
-    assign acl_sclk    = 1'b0;
-    assign acl_mosi    = 1'b0;
-    assign acl_csn     = 1'b1;
-    assign accel_x     = {`ACC_W{1'b0}};
-    assign accel_y     = {`ACC_W{1'b0}};
-    assign accel_z     = {`ACC_W{1'b0}};
-    assign accel_valid = 1'b0;
-    assign accel_ok    = 1'b0;
-    assign shake_mag   = {`ACC_W{1'b0}};
-    assign shake_event = 1'b0;
-    assign shake_level = `SHAKE_NONE;
-    assign shake_amt   = 7'd0;
+    // ชั้นที่ 1: คุยกับชิป
+    spi_accel_ctrl u_spi (
+        .clk(clk), .rst(rst), .tick_1khz(tick_1khz),
+        .sclk(acl_sclk), .mosi(acl_mosi), .csn(acl_csn), .miso(acl_miso),
+        .accel_x(accel_x), .accel_y(accel_y), .accel_z(accel_z),
+        .accel_valid(accel_valid), .accel_ok(accel_ok)
+    );
+
+    // ชั้นที่ 2: แปลงค่าเป็นการเขย่า
+    shake_classifier u_shake (
+        .clk(clk), .rst(rst), .tick_1khz(tick_1khz),
+        .accel_x(accel_x), .accel_y(accel_y), .accel_z(accel_z),
+        .accel_valid(accel_valid),
+        .shake_mag(shake_mag), .shake_event(shake_event),
+        .shake_level(shake_level), .shake_amt(shake_amt)
+    );
 endmodule
 
 `default_nettype wire

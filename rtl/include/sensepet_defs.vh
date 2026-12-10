@@ -110,9 +110,9 @@
 `define TEMP_WARM         2'd1
 `define TEMP_HOT          2'd2
 `define TEMP_LSB_PER_C    16
-`define TEMP_WARM_DELTA   24          // +1.5 °C จาก baseline (จูนบนบอร์ด)
-`define TEMP_HOT_DELTA    48          // +3.0 °C จาก baseline (ตาม proposal)
-`define TEMP_HYST         8           // 0.5 °C ต้องเย็นลงเกินนี้ถึงจะลด level
+`define TEMP_WARM_DELTA   8          // +1.5 °C จาก baseline (จูนบนบอร์ด)
+`define TEMP_HOT_DELTA    16          // +3.0 °C จาก baseline (ตาม proposal)
+`define TEMP_HYST         4           // 0.5 °C ต้องเย็นลงเกินนี้ถึงจะลด level
 `define TEMP_BASE_SAMPLES 8           // เฉลี่ย 8 ค่าแรกหลังเปิดเครื่อง = baseline
 `define TEMP_POLL_MS      250
 `define ADT7420_ADDR      7'h4B
