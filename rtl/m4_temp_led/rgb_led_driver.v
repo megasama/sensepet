@@ -9,7 +9,7 @@
 //         critical_active  -> แดงกะพริบ (ใช้ blink)
 //         ST_SLEEP         -> น้ำเงิน
 //         อื่นๆ            -> ดับ
-// ต้องหรี่ไฟด้วย PWM (duty ~10-20%) เพราะ RGB LED บนบอร์ดสว่างมาก
+// ต้องหรี่ไฟด้วย PWM เพราะ RGB LED บนบอร์ดสว่างมาก (แยก duty ต่อสี R/G/B เพื่อให้สีผสมถูก)
 // output active-high: 1 = ติด
 //
 // [สัญญา] ห้ามเปลี่ยนชื่อ/ความกว้างพอร์ต
@@ -19,7 +19,13 @@
 `include "sensepet_defs.vh"
 
 module rgb_led_driver #(
-    parameter [7:0] PWM_ON = 8'd32     // LED on while counter < 32 -> 32/256 = 12.5 %
+    // Per-channel brightness (on while the 8-bit counter < value, out of 256).
+    // The green and blue dies on the Nexys A7 RGB LEDs are much brighter than
+    // red, so equal duty makes white look blue and yellow look green.
+    // Red gets more on-time to balance them. Tune on the board if needed.
+    parameter [7:0] PWM_ON_R = 8'd64,  // 25.0 %
+    parameter [7:0] PWM_ON_G = 8'd16,  //  6.3 %
+    parameter [7:0] PWM_ON_B = 8'd24   //  9.4 %
 )(
     input  wire              clk,
     input  wire              rst,
@@ -69,7 +75,8 @@ module rgb_led_driver #(
     // ---- PWM dimming: free-running 8-bit counter
     reg [7:0] pwm_cnt;
     reg [2:0] led16_q, led17_q;
-    wire      pwm_on = (pwm_cnt < PWM_ON);
+    // {R,G,B} enable for this PWM step
+    wire [2:0] pwm_on = { pwm_cnt < PWM_ON_R, pwm_cnt < PWM_ON_G, pwm_cnt < PWM_ON_B };
 
     always @(posedge clk) begin
         if (rst) begin
@@ -78,8 +85,8 @@ module rgb_led_driver #(
             led17_q <= C_OFF;
         end else begin
             pwm_cnt <= pwm_cnt + 8'd1;
-            led16_q <= pwm_on ? c16 : C_OFF;
-            led17_q <= pwm_on ? c17 : C_OFF;
+            led16_q <= c16 & pwm_on;
+            led17_q <= c17 & pwm_on;
         end
     end
 
